@@ -1,147 +1,113 @@
 package persistence;
 
 import business.model.Athlete;
-import com.google.gson.*;
+
+import persistence.dao.AthleteDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 
 /**
- * Loads and saves athletes in a JSON file.
- * Checks the athlete data when reading the file.
+ * Loads, saves, adds, and deletes athletes in a local JSON file.
  */
-public class AthleteFileManager {
+public class AthleteFileManager implements AthleteDAO {
 
     private final String fileName;
+    private final JsonDataMapper jsonDataMapper;
 
     /**
      * Creates a file manager for athletes.json.
      */
     public AthleteFileManager() {
-        fileName = "data/athletes.json";
+        this.fileName = "data/athletes.json";
+        this.jsonDataMapper = new JsonDataMapper();
     }
 
     /**
-     * Loads athletes from the JSON file and checks their data.
+     * Loads athletes from the local file.
      * Returns an empty list if the file does not exist.
      *
-     * @return the list of athletes
-     * @throws DataAccessException if the file cannot be read
-     * @throws InvalidDataException if the athlete data is invalid
+     * @return the stored athletes
+     * @throws DataAccessException  if the file cannot be read
+     * @throws InvalidDataException if the stored data is invalid
      */
+    @Override
     public ArrayList<Athlete> loadAthletes() throws DataAccessException, InvalidDataException {
-        if (!Files.exists(Path.of(this.fileName))) {
+
+        try {
+            String json = Files.readString(Path.of(this.fileName));
+            return this.jsonDataMapper.parseAthletes(json);
+        } catch (NoSuchFileException e) {
             return new ArrayList<>();
-        }
-        try (Reader reader = Files.newBufferedReader(Path.of(this.fileName))) {
-            Gson gson = new GsonBuilder().setDateFormat("yyyy-MM-dd").create();
-
-            JsonElement json = JsonParser.parseReader(reader);
-
-            if (!json.isJsonArray()) {
-                throw new InvalidDataException("Athletes must be a JSON array.");
-            }
-
-            for (JsonElement element : json.getAsJsonArray()) {
-                // Checking if it's object
-                if (!element.isJsonObject()) {
-                    throw new InvalidDataException("Invalid athlete object.");
-                }
-
-                JsonObject athleteJson = element.getAsJsonObject();
-
-                // Check required string fields
-                for (String field : new String[]{"id", "profile", "name", "birthDate", "delegationCode"}) {
-                    if (!athleteJson.has(field)
-                            || !athleteJson.get(field).isJsonPrimitive()
-                            || !athleteJson.get(field).getAsJsonPrimitive().isString()) {
-                        throw new InvalidDataException("Invalid field: " + field);
-                    }
-                }
-
-                // Check required number fields
-                for (String field : new String[]{"speed", "endurance", "strength", "technique", "precision"}) {
-                    if (!athleteJson.has(field)
-                            || !athleteJson.get(field).isJsonPrimitive()
-                            || !athleteJson.get(field).getAsJsonPrimitive().isNumber()) {
-                        throw new InvalidDataException("Invalid field: " + field);
-                    }
-                }
-            }
-
-            Athlete[] athletes = gson.fromJson(json, Athlete[].class);
-
-            ArrayList<Athlete> result = new ArrayList<>();
-            HashSet<String> ids = new HashSet<>();
-
-            for (Athlete athlete : athletes) {
-
-                String id = athlete.getId();
-                if (id == null || id.isBlank()) {
-                    throw new InvalidDataException("ID is missing.");
-                }
-
-                String name = athlete.getName();
-                if (name == null || name.isBlank()) {
-                    throw new InvalidDataException("Name is missing.");
-                }
-
-                String delegationCode = athlete.getDelegationCode();
-                if (delegationCode == null || delegationCode.isBlank()) {
-                    throw new InvalidDataException("Delegation code is missing.");
-                }
-
-                if (!ids.add(id)) {
-                    throw new InvalidDataException("Duplicate ID.");
-                }
-
-                if (athlete.getProfile() == null) {
-                    throw new InvalidDataException("Invalid athlete profile.");
-                }
-
-                int speed = athlete.getSpeed();
-                int endurance = athlete.getEndurance();
-                int strength = athlete.getStrength();
-                int technique = athlete.getTechnique();
-                int precision = athlete.getPrecision();
-
-                if ((speed <= 0 || speed > 100)
-                        || (endurance <= 0 || endurance > 100)
-                        || (strength <= 0 || strength > 100)
-                        || (technique <= 0 || technique > 100)
-                        || (precision <= 0 || precision > 100)) {
-                    throw new InvalidDataException("Invalid athlete stats.");
-                }
-
-                result.add(athlete);
-            }
-
-            return result;
         } catch (IOException e) {
             throw new DataAccessException("Cannot read athletes.json.", e);
-        } catch (JsonParseException e) {
-            throw new InvalidDataException("Invalid JSON format.", e);
         }
     }
 
     /**
-     * Saves the list of athletes to the JSON file.
+     * Adds an athlete to the local file.
+     *
+     * @param athlete the athlete to add
+     * @throws DataAccessException  if the file cannot be read or written
+     * @throws InvalidDataException if the data is invalid or duplicated
+     */
+    @Override
+    public void addAthlete(Athlete athlete) throws DataAccessException, InvalidDataException {
+
+        if (athlete == null) {
+            throw new InvalidDataException("Athlete cannot be null.");
+        }
+
+        ArrayList<Athlete> athletes = loadAthletes();
+
+        athletes.add(athlete);
+        saveAthletes(athletes);
+    }
+
+    /**
+     * Deletes an athlete identified by its ID.
+     *
+     * @param id the identifier of the athlete to delete
+     * @throws DataAccessException  if the file cannot be read or written
+     * @throws InvalidDataException if the data is invalid
+     *                              or the athlete does not exist
+     */
+    @Override
+    public void deleteAthlete(String id) throws DataAccessException, InvalidDataException {
+
+        ArrayList<Athlete> athletes = loadAthletes();
+
+        for (int i = 0; i < athletes.size(); i++) {
+            if (athletes.get(i).getId().equals(id)) {
+                athletes.remove(i);
+                saveAthletes(athletes);
+                return;
+            }
+        }
+
+        throw new InvalidDataException("Athlete does not exist: " + id);
+    }
+
+    /**
+     * Saves a validated list of athletes to the local file.
      *
      * @param athletes the athletes to save
-     * @throws DataAccessException if the file cannot be written
+     * @throws DataAccessException  if the file cannot be written
+     * @throws InvalidDataException if the data is invalid
      */
-    public void saveAthletes(ArrayList<Athlete> athletes) throws DataAccessException {
-        try (Writer writer = Files.newBufferedWriter(Path.of(this.fileName))) {
-            Gson gson = new GsonBuilder().setDateFormat("yyyy-MM-dd").create();
+    public void saveAthletes(ArrayList<Athlete> athletes) throws DataAccessException, InvalidDataException {
 
-            gson.toJson(athletes, writer);
+        String json = this.jsonDataMapper.toAthletesJson(athletes);
+
+        this.jsonDataMapper.parseAthletes(json);
+
+        try {
+            Files.writeString(Path.of(this.fileName), json);
 
         } catch (IOException e) {
             throw new DataAccessException("Cannot write in athletes.json", e);
