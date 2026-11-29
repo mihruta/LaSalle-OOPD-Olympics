@@ -127,7 +127,7 @@ public class CompetitionFileManager implements CompetitionDAO {
      * @throws DataAccessException  if the file cannot be written
      * @throws InvalidDataException if the data is invalid
      */
-    public void saveCompetitions(ArrayList<Competition> competitions) throws DataAccessException, InvalidDataException {
+    private void saveCompetitions(ArrayList<Competition> competitions) throws DataAccessException, InvalidDataException {
 
         String json = this.jsonDataMapper.toCompetitionsJson(competitions);
 

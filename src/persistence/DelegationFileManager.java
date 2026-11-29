@@ -80,7 +80,7 @@ public class DelegationFileManager implements DelegationDAO {
      * @throws DataAccessException  if the file cannot be written
      * @throws InvalidDataException if the data is invalid
      */
-    public void saveDelegations(ArrayList<Delegation> delegations) throws DataAccessException, InvalidDataException {
+    private void saveDelegations(ArrayList<Delegation> delegations) throws DataAccessException, InvalidDataException {
 
         String json = this.jsonDataMapper.toDelegationsJson(delegations);
 

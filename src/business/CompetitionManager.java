@@ -4,7 +4,7 @@ import business.model.Competition;
 import business.model.CompetitionImportResult;
 
 import persistence.CompetitionCSVManager;
-import persistence.CompetitionFileManager;
+import persistence.dao.CompetitionDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
@@ -16,23 +16,23 @@ import java.util.ArrayList;
  */
 public class CompetitionManager {
 
-    private final CompetitionFileManager competitionFileManager;
+    private final CompetitionDAO competitionDAO;
     private final CompetitionCSVManager competitionCSVManager;
     private final GamesManager gamesManager;
 
     /**
-     * Creates a competition manager with the required managers.
+     * Creates a competition manager with the required dependencies.
      *
-     * @param competitionFileManager the manager for competition files
+     * @param competitionDAO        the persistence source for competitions
      * @param competitionCSVManager the manager for CSV imports
-     * @param gamesManager the manager for game simulations
+     * @param gamesManager          the manager for game simulations
      */
     public CompetitionManager(
-            CompetitionFileManager competitionFileManager,
+            CompetitionDAO competitionDAO,
             CompetitionCSVManager competitionCSVManager,
             GamesManager gamesManager
     ) {
-        this.competitionFileManager = competitionFileManager;
+        this.competitionDAO = competitionDAO;
         this.competitionCSVManager = competitionCSVManager;
         this.gamesManager = gamesManager;
     }
@@ -43,10 +43,9 @@ public class CompetitionManager {
      * @param id the competition's ID
      * @return the competition, or null if not found
      * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the competition file cannot be read
+     * @throws DataAccessException  if the competition source cannot be read
      */
-    public Competition getCompetition(String id)
-            throws InvalidDataException, DataAccessException {
+    public Competition getCompetition(String id) throws InvalidDataException, DataAccessException {
 
         ArrayList<Competition> competitions = getCompetitions();
 
@@ -64,12 +63,10 @@ public class CompetitionManager {
      *
      * @return the list of competitions
      * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the competition file cannot be read
+     * @throws DataAccessException  if the competition source cannot be read
      */
-    public ArrayList<Competition> getCompetitions()
-            throws InvalidDataException, DataAccessException {
-
-        return competitionFileManager.loadCompetitions();
+    public ArrayList<Competition> getCompetitions() throws InvalidDataException, DataAccessException {
+        return competitionDAO.loadCompetitions();
     }
 
     /**
@@ -77,7 +74,7 @@ public class CompetitionManager {
      *
      * @param fileName the path to the CSV file
      * @return the result for each processed CSV row
-     * @throws DataAccessException if the data cannot be read or saved
+     * @throws DataAccessException  if the data cannot be read or saved
      * @throws InvalidDataException if the stored data or CSV header is invalid
      */
     public ArrayList<CompetitionImportResult> importCompetitions(String fileName) throws InvalidDataException, DataAccessException {
@@ -85,35 +82,23 @@ public class CompetitionManager {
     }
 
     /**
-     * Deletes a competition by its ID.
-     * Resets simulation results before removing the competition.
+     * Deletes a competition after resetting simulation results.
      *
      * @param id the ID of the competition to delete
      * @return true if deleted, false if not found
      * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the files cannot be read or saved
+     * @throws DataAccessException  if the data cannot be read or saved
      */
-    public boolean deleteCompetition(String id)
-            throws InvalidDataException, DataAccessException {
+    public boolean deleteCompetition(String id) throws InvalidDataException, DataAccessException {
 
-        Competition competitionToDelete = getCompetition(id);
+        Competition competition = getCompetition(id);
 
-        if (competitionToDelete == null) {
+        if (competition == null) {
             return false;
         }
 
         gamesManager.resetSimulation();
-
-        ArrayList<Competition> competitions = getCompetitions();
-
-        for (int i = 0; i < competitions.size(); i++) {
-            if (competitions.get(i).getId().equals(id)) {
-                competitions.remove(i);
-                break;
-            }
-        }
-
-        competitionFileManager.saveCompetitions(competitions);
+        competitionDAO.deleteCompetition(id);
 
         return true;
     }

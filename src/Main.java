@@ -8,6 +8,10 @@ import persistence.CompetitionCSVManager;
 import persistence.CompetitionFileManager;
 import persistence.DelegationFileManager;
 
+import persistence.dao.AthleteDAO;
+import persistence.dao.CompetitionDAO;
+import persistence.dao.DelegationDAO;
+
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
@@ -52,10 +56,10 @@ public class Main {
 
         System.out.println("Verifying local files...");
 
-        DelegationFileManager delegationFileManager = new DelegationFileManager();
+        DelegationDAO delegationDAO = new DelegationFileManager();
 
         try {
-            delegationFileManager.loadDelegations();
+            delegationDAO.loadDelegations();
 
         } catch (DataAccessException e) {
             System.out.println();
@@ -73,34 +77,31 @@ public class Main {
         System.out.println("Files OK.");
         System.out.println("Starting program...");
 
-        AthleteFileManager athleteFileManager = new AthleteFileManager();
-        CompetitionFileManager competitionFileManager = new CompetitionFileManager();
+        AthleteDAO athleteDAO = new AthleteFileManager();
+        CompetitionDAO competitionDAO = new CompetitionFileManager();
 
-        CompetitionCSVManager competitionCSVManager = new CompetitionCSVManager(
-                athleteFileManager,
-                competitionFileManager
-        );
+        CompetitionCSVManager competitionCSVManager = new CompetitionCSVManager(athleteDAO, competitionDAO);
 
         GamesManager gamesManager = new GamesManager(
-                delegationFileManager,
-                athleteFileManager,
-                competitionFileManager
+                delegationDAO,
+                athleteDAO,
+                competitionDAO
         );
 
         DelegationManager delegationManager = new DelegationManager(
-                delegationFileManager,
-                athleteFileManager
+                delegationDAO,
+                athleteDAO
         );
 
         AthleteManager athleteManager = new AthleteManager(
-                athleteFileManager,
-                delegationFileManager,
-                competitionFileManager,
+                athleteDAO,
+                delegationDAO,
+                competitionDAO,
                 gamesManager
         );
 
         CompetitionManager competitionManager = new CompetitionManager(
-                competitionFileManager,
+                competitionDAO,
                 competitionCSVManager,
                 gamesManager
         );

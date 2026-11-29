@@ -100,7 +100,7 @@ public class AthleteFileManager implements AthleteDAO {
      * @throws DataAccessException  if the file cannot be written
      * @throws InvalidDataException if the data is invalid
      */
-    public void saveAthletes(ArrayList<Athlete> athletes) throws DataAccessException, InvalidDataException {
+    private void saveAthletes(ArrayList<Athlete> athletes) throws DataAccessException, InvalidDataException {
 
         String json = this.jsonDataMapper.toAthletesJson(athletes);
 
