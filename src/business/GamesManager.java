@@ -8,9 +8,9 @@ import business.model.AthleteResult;
 import business.model.SimulationReport;
 import business.simulation.CompetitionSimulation;
 
-import persistence.AthleteFileManager;
-import persistence.CompetitionFileManager;
-import persistence.DelegationFileManager;
+import persistence.dao.AthleteDAO;
+import persistence.dao.CompetitionDAO;
+import persistence.dao.DelegationDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
@@ -21,36 +21,36 @@ import java.util.ArrayList;
  */
 public class GamesManager {
 
-    private final DelegationFileManager delegationFileManager;
-    private final AthleteFileManager athleteFileManager;
-    private final CompetitionFileManager competitionFileManager;
+    private final DelegationDAO delegationDAO;
+    private final AthleteDAO athleteDAO;
+    private final CompetitionDAO competitionDAO;
 
     /**
-     * Creates the games manager with the required file managers.
+     * Creates the games manager with the required persistence sources.
      *
-     * @param delegationFileManager  the manager used to load and save delegations
-     * @param athleteFileManager     the manager used to load athletes
-     * @param competitionFileManager the manager used to load and save competitions
+     * @param delegationDAO  the persistence source for delegations
+     * @param athleteDAO     the persistence source for athletes
+     * @param competitionDAO the persistence source for competitions
      */
     public GamesManager(
-            DelegationFileManager delegationFileManager,
-            AthleteFileManager athleteFileManager,
-            CompetitionFileManager competitionFileManager
+            DelegationDAO delegationDAO,
+            AthleteDAO athleteDAO,
+            CompetitionDAO competitionDAO
     ) {
-        this.delegationFileManager = delegationFileManager;
-        this.athleteFileManager = athleteFileManager;
-        this.competitionFileManager = competitionFileManager;
+        this.delegationDAO = delegationDAO;
+        this.athleteDAO = athleteDAO;
+        this.competitionDAO = competitionDAO;
     }
 
     /**
      * Checks if there are competitions to simulate.
      *
      * @return true if at least one competition exists
-     * @throws DataAccessException  if the competitions file cannot be read
+     * @throws DataAccessException  if the competition source cannot be read
      * @throws InvalidDataException if the competitions data is invalid
      */
     public boolean isAbleToSimulate() throws DataAccessException, InvalidDataException {
-        ArrayList<Competition> competitions = competitionFileManager.loadCompetitions();
+        ArrayList<Competition> competitions = competitionDAO.loadCompetitions();
 
         return !competitions.isEmpty();
     }
@@ -58,27 +58,24 @@ public class GamesManager {
     /**
      * Simulates the first competition without saved results.
      *
-     * @return the simulation report, or null if no competitions remain to simulate
+     * @return the simulation report, or null if no competitions remain
      * @throws DataAccessException  if the data cannot be read or saved
-     * @throws InvalidDataException if the data or participant references are invalid
+     * @throws InvalidDataException if the data or references are invalid
      */
     public SimulationReport simulateNextCompetition() throws DataAccessException, InvalidDataException {
-
-        ArrayList<Competition> competitions = competitionFileManager.loadCompetitions();
+        ArrayList<Competition> competitions = competitionDAO.loadCompetitions();
 
         for (Competition competition : competitions) {
             if (competition.getResults() == null) {
                 validateSimulationData(competitions);
 
                 SimulationReport report = simulateCompetition(competition);
-
                 CompetitionResult result = report.getMedalists();
 
                 competition.setResults(result);
 
                 updateMedals(result);
-
-                competitionFileManager.saveCompetitions(competitions);
+                competitionDAO.updateCompetition(competition);
 
                 return report;
             }
@@ -94,25 +91,24 @@ public class GamesManager {
      * @throws InvalidDataException if the stored data is invalid
      */
     public void resetSimulation() throws DataAccessException, InvalidDataException {
-
-        ArrayList<Competition> competitions = competitionFileManager.loadCompetitions();
-        ArrayList<Delegation> delegations = delegationFileManager.loadDelegations();
+        ArrayList<Competition> competitions = competitionDAO.loadCompetitions();
+        ArrayList<Delegation> delegations = delegationDAO.loadDelegations();
 
         validateSimulationData(competitions);
 
         for (Competition competition : competitions) {
-            competition.clearResults();
+            if (competition.getResults() != null) {
+                competition.clearResults();
+                competitionDAO.updateCompetition(competition);
+            }
         }
 
         for (Delegation delegation : delegations) {
-            delegation.resetMedals();
+            if (delegation.getGoldMedals() != 0 || delegation.getSilverMedals() != 0 || delegation.getBronzeMedals() != 0) {
+                delegation.resetMedals();
+                delegationDAO.updateDelegation(delegation);
+            }
         }
-
-        if (!competitions.isEmpty()) {
-            competitionFileManager.saveCompetitions(competitions);
-        }
-
-        delegationFileManager.saveDelegations(delegations);
     }
 
     /**
@@ -120,17 +116,16 @@ public class GamesManager {
      *
      * @param competition the competition to simulate
      * @return the ranked participant results and medal winners
-     * @throws DataAccessException  if the athletes file cannot be read
+     * @throws DataAccessException  if the athletes source cannot be read
      * @throws InvalidDataException if the data or participants are invalid
      */
-    private SimulationReport simulateCompetition(Competition competition)
-            throws DataAccessException, InvalidDataException {
+    private SimulationReport simulateCompetition(Competition competition) throws DataAccessException, InvalidDataException {
 
         if (competition.getAthleteIds().size() < 3) {
             throw new InvalidDataException("A competition must have at least 3 athletes.");
         }
 
-        ArrayList<Athlete> athletes = athleteFileManager.loadAthletes();
+        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
         ArrayList<AthleteResult> athleteResults = new ArrayList<>();
 
         CompetitionSimulation simulation = CompetitionSimulation.forFormat(competition.getFormat());
@@ -205,9 +200,8 @@ public class GamesManager {
      * @throws InvalidDataException if the data or references are invalid
      */
     private void validateSimulationData(ArrayList<Competition> competitions) throws DataAccessException, InvalidDataException {
-
-        ArrayList<Athlete> athletes = athleteFileManager.loadAthletes();
-        ArrayList<Delegation> delegations = delegationFileManager.loadDelegations();
+        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
+        ArrayList<Delegation> delegations = delegationDAO.loadDelegations();
 
         for (Competition competition : competitions) {
             for (String athleteId : competition.getAthleteIds()) {
@@ -219,16 +213,15 @@ public class GamesManager {
     }
 
     /**
-     * Adds medals to the winners' delegations and saves them.
+     * Adds medals to the winners' delegations and saves the changes.
      *
      * @param result the medal winners of one competition
      * @throws DataAccessException  if the data cannot be read or saved
-     * @throws InvalidDataException if the data or winner references are invalid
+     * @throws InvalidDataException if the data or references are invalid
      */
     private void updateMedals(CompetitionResult result) throws DataAccessException, InvalidDataException {
-
-        ArrayList<Athlete> athletes = athleteFileManager.loadAthletes();
-        ArrayList<Delegation> delegations = delegationFileManager.loadDelegations();
+        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
+        ArrayList<Delegation> delegations = delegationDAO.loadDelegations();
 
         Athlete goldAthlete = findAthlete(result.getGoldMedalist(), athletes);
         Athlete silverAthlete = findAthlete(result.getSilverMedalist(), athletes);
@@ -242,6 +235,12 @@ public class GamesManager {
         silverDelegation.addSilverMedals();
         bronzeDelegation.addBronzeMedals();
 
-        delegationFileManager.saveDelegations(delegations);
+        for (Delegation delegation : delegations) {
+            if (delegation.getCode().equals(goldDelegation.getCode())
+                    || delegation.getCode().equals(silverDelegation.getCode())
+                    || delegation.getCode().equals(bronzeDelegation.getCode())) {
+                delegationDAO.updateDelegation(delegation);
+            }
+        }
     }
 }

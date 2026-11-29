@@ -12,6 +12,9 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 
+import persistence.dao.AthleteDAO;
+import persistence.dao.CompetitionDAO;
+
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
@@ -26,21 +29,21 @@ import java.nio.file.Path;
  */
 public class CompetitionCSVManager {
 
-    private final AthleteFileManager athleteFileManager;
-    private final CompetitionFileManager competitionFileManager;
+    private final AthleteDAO athleteDAO;
+    private final CompetitionDAO competitionDAO;
 
     /**
-     * Creates the CSV manager with the required file managers.
+     * Creates the CSV manager with the required persistence sources.
      *
-     * @param athleteFileManager the manager used to load athletes
-     * @param competitionFileManager the manager used to load and save competitions
+     * @param athleteDAO     the persistence source for athletes
+     * @param competitionDAO the persistence source for competitions
      */
     public CompetitionCSVManager(
-            AthleteFileManager athleteFileManager,
-            CompetitionFileManager competitionFileManager
+            AthleteDAO athleteDAO,
+            CompetitionDAO competitionDAO
     ) {
-        this.athleteFileManager = athleteFileManager;
-        this.competitionFileManager = competitionFileManager;
+        this.athleteDAO = athleteDAO;
+        this.competitionDAO = competitionDAO;
     }
 
     /**
@@ -48,25 +51,16 @@ public class CompetitionCSVManager {
      *
      * @param fileName the path to the CSV file
      * @return the row results in file order
-     * @throws DataAccessException if the data cannot be read or saved
+     * @throws DataAccessException  if the data cannot be read or saved
      * @throws InvalidDataException if the stored data or CSV header is invalid
      */
-    public ArrayList<CompetitionImportResult> importFile(String fileName)
-            throws DataAccessException, InvalidDataException {
+    public ArrayList<CompetitionImportResult> importFile(String fileName) throws DataAccessException, InvalidDataException {
 
         ArrayList<CompetitionImportResult> results = new ArrayList<>();
+        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
+        ArrayList<Competition> competitions = competitionDAO.loadCompetitions();
 
-        ArrayList<Athlete> athletes =
-                athleteFileManager.loadAthletes();
-
-        ArrayList<Competition> competitions =
-                competitionFileManager.loadCompetitions();
-
-        boolean changed = false;
-
-        try (BufferedReader reader =
-                     Files.newBufferedReader(Path.of(fileName))) {
-
+        try (BufferedReader reader = Files.newBufferedReader(Path.of(fileName))) {
             validateHeader(reader.readLine());
 
             String line;
@@ -79,44 +73,34 @@ public class CompetitionCSVManager {
                     continue;
                 }
 
-                CompetitionImportResult result = processRow(
-                        line, lineNumber, athletes, competitions
-                );
-
+                CompetitionImportResult result = processRow(line, lineNumber, athletes, competitions);
                 results.add(result);
-
-                if (!result.hasErrors()) {
-                    changed = true;
-                }
             }
-        } catch (IOException | InvalidPathException e) {
-            throw new DataAccessException(
-                    "Cannot read CSV file \"" + fileName + "\".", e
-            );
-        }
 
-        if (changed) {
-            competitionFileManager.saveCompetitions(competitions);
+        } catch (IOException | InvalidPathException e) {
+            throw new DataAccessException("Cannot read CSV file \"" + fileName + "\".", e);
         }
 
         return results;
     }
 
     /**
-     * Checks one CSV row and adds a valid competition to the list.
+     * Checks one CSV row and saves a valid competition.
      *
-     * @param line the CSV row
-     * @param lineNumber the line number in the file
-     * @param athletes the registered athletes
-     * @param competitions the existing and accepted competitions
+     * @param line         the CSV row
+     * @param lineNumber   the line number in the file
+     * @param athletes     the registered athletes
+     * @param competitions the existing and successfully imported competitions
      * @return the parsed fields and validation errors
+     * @throws DataAccessException if a valid competition cannot be saved
      */
     private CompetitionImportResult processRow(
             String line,
             int lineNumber,
             ArrayList<Athlete> athletes,
             ArrayList<Competition> competitions
-    ) {
+    ) throws DataAccessException {
+
         String[] fields = new String[0];
         ArrayList<String> errors = new ArrayList<>();
 
@@ -131,15 +115,16 @@ public class CompetitionCSVManager {
 
             if (errors.isEmpty()) {
                 Competition competition = createCompetition(fields);
+
+                competitionDAO.addCompetition(competition);
                 competitions.add(competition);
             }
+
         } catch (InvalidDataException | ParseException e) {
             errors.add(e.getMessage());
         }
 
-        return new CompetitionImportResult(
-                lineNumber, fields, errors
-        );
+        return new CompetitionImportResult(lineNumber, fields, errors);
     }
 
     /**
@@ -173,9 +158,7 @@ public class CompetitionCSVManager {
         String[] fields = parseCSVRow(line);
 
         if (fields.length != expectedFields.length) {
-            throw new InvalidDataException(
-                    "The CSV header must contain exactly 10 columns."
-            );
+            throw new InvalidDataException("The CSV header must contain exactly 10 columns.");
         }
 
         for (int i = 0; i < expectedFields.length; i++) {
@@ -260,17 +243,13 @@ public class CompetitionCSVManager {
         }
 
         if (!data[0].matches("CMP-[0-9]+")) {
-            errors.add(
-                    "Invalid competition identifier \"" + data[0] + "\". Expected CMP- followed by digits."
-            );
+            errors.add("Invalid competition identifier \"" + data[0] + "\". Expected CMP- followed by digits.");
         }
 
         try {
             CompetitionFormat.valueOf(data[1]);
         } catch (IllegalArgumentException e) {
-            errors.add(
-                    "Invalid competition format \"" + data[1] + "\"."
-            );
+            errors.add("Invalid competition format \"" + data[1] + "\".");
         }
 
         if (data[2].isBlank()) {
@@ -280,9 +259,7 @@ public class CompetitionCSVManager {
         try {
             parseDateTime(data[3]);
         } catch (ParseException e) {
-            errors.add(
-                    "Invalid start date and time \"" + data[3] + "\"."
-            );
+            errors.add("Invalid start date and time \"" + data[3] + "\".");
         }
 
         errors.addAll(validateWeights(data));
@@ -301,9 +278,7 @@ public class CompetitionCSVManager {
     private ArrayList<String> validateWeights(String[] data) {
         ArrayList<String> errors = new ArrayList<>();
 
-        String[] weightNames = {
-                "speed", "endurance", "strength", "technique", "precision"
-        };
+        String[] weightNames = {"speed", "endurance", "strength", "technique", "precision"};
 
         double totalWeight = 0.0;
         boolean canCheckSum = true;
@@ -313,23 +288,17 @@ public class CompetitionCSVManager {
                 double weight = Double.parseDouble(data[i + 4]);
 
                 if (!Double.isFinite(weight)) {
-                    errors.add(
-                            "The " + weightNames[i] + " weight must be a finite number."
-                    );
+                    errors.add("The " + weightNames[i] + " weight must be a finite number.");
                     canCheckSum = false;
                 } else {
                     totalWeight += weight;
 
                     if (weight < 0.0 || weight > 1.0) {
-                        errors.add(
-                                "The " + weightNames[i] + " weight must be between 0.0 and 1.0."
-                        );
+                        errors.add("The " + weightNames[i] + " weight must be between 0.0 and 1.0.");
                     }
                 }
             } catch (NumberFormatException e) {
-                errors.add(
-                        "The " + weightNames[i] + " weight must be a number."
-                );
+                errors.add("The " + weightNames[i] + " weight must be a number.");
                 canCheckSum = false;
             }
         }
@@ -375,8 +344,8 @@ public class CompetitionCSVManager {
     /**
      * Checks the competition ID and participant references.
      *
-     * @param data the CSV row with exactly 10 fields
-     * @param athletes the registered athletes
+     * @param data         the CSV row with exactly 10 fields
+     * @param athletes     the registered athletes
      * @param competitions the existing and accepted competitions
      * @return the errors found in the references
      */
@@ -385,9 +354,7 @@ public class CompetitionCSVManager {
 
         for (Competition competition : competitions) {
             if (competition.getId().equals(data[0])) {
-                errors.add(
-                        "Competition identifier \"" + data[0] + "\" already exists."
-                );
+                errors.add("Competition identifier \"" + data[0] + "\" already exists.");
                 break;
             }
         }
@@ -414,9 +381,7 @@ public class CompetitionCSVManager {
             }
 
             if (!athleteExists) {
-                errors.add(
-                        "Athlete \"" + id + "\" does not exist in the system."
-                );
+                errors.add("Athlete \"" + id + "\" does not exist in the system.");
             }
         }
 
@@ -442,9 +407,7 @@ public class CompetitionCSVManager {
         double technique = Double.parseDouble(data[7]);
         double precision = Double.parseDouble(data[8]);
 
-        CompetitionWeights weights = new CompetitionWeights(
-                speed, endurance, strength, technique, precision
-        );
+        CompetitionWeights weights = new CompetitionWeights(speed, endurance, strength, technique, precision);
 
         ArrayList<String> athleteIds = new ArrayList<>();
         String[] participants = data[9].split("\\|", -1);
@@ -453,9 +416,7 @@ public class CompetitionCSVManager {
             athleteIds.add(participant.trim());
         }
 
-        return new Competition(
-                id, name, format, dateTime, weights, athleteIds
-        );
+        return new Competition(id, name, format, dateTime, weights, athleteIds);
     }
 
     /**

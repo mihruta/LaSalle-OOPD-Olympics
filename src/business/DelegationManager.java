@@ -3,8 +3,9 @@ package business;
 import business.model.Delegation;
 import business.model.Athlete;
 
-import persistence.DelegationFileManager;
-import persistence.AthleteFileManager;
+import persistence.dao.DelegationDAO;
+import persistence.dao.AthleteDAO;
+
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
@@ -16,18 +17,18 @@ import java.util.ArrayList;
  */
 public class DelegationManager {
 
-    private final DelegationFileManager delegationFileManager;
-    private final AthleteFileManager athleteFileManager;
+    private final DelegationDAO delegationDAO;
+    private final AthleteDAO athleteDAO;
 
     /**
-     * Creates a delegation manager with the required file managers.
+     * Creates a delegation manager with the required persistence sources.
      *
-     * @param delegationFileManager the manager for delegation files
-     * @param athleteFileManager the manager for athlete files
+     * @param delegationDAO the persistence source for delegations
+     * @param athleteDAO    the persistence source for athletes
      */
-    public DelegationManager(DelegationFileManager delegationFileManager, AthleteFileManager athleteFileManager) {
-        this.delegationFileManager = delegationFileManager;
-        this.athleteFileManager = athleteFileManager;
+    public DelegationManager(DelegationDAO delegationDAO, AthleteDAO athleteDAO) {
+        this.delegationDAO = delegationDAO;
+        this.athleteDAO = athleteDAO;
     }
 
     /**
@@ -35,14 +36,12 @@ public class DelegationManager {
      *
      * @return the list of delegations in alphabetical order
      * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the delegation file cannot be read
+     * @throws DataAccessException if the delegation source cannot be read
      */
     public ArrayList<Delegation> getDelegations() throws InvalidDataException, DataAccessException {
-
-        ArrayList<Delegation> delegations = delegationFileManager.loadDelegations();
+        ArrayList<Delegation> delegations = delegationDAO.loadDelegations();
 
         delegations.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-
         return delegations;
     }
 
@@ -52,10 +51,10 @@ public class DelegationManager {
      * @param code the delegation's code
      * @return the list of athletes in the delegation
      * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the athlete file cannot be read
+     * @throws DataAccessException if the athlete source cannot be read
      */
     public ArrayList<Athlete> getAthletes(String code) throws InvalidDataException, DataAccessException {
-        ArrayList<Athlete> athletes = athleteFileManager.loadAthletes();
+        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
         ArrayList<Athlete> result = new ArrayList<>();
 
         for (Athlete athlete : athletes) {
@@ -72,7 +71,7 @@ public class DelegationManager {
      *
      * @return the list of delegations sorted by medals
      * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the delegation file cannot be read
+     * @throws DataAccessException if the delegation source cannot be read
      */
     public ArrayList<Delegation> getDelegationsByMedals() throws InvalidDataException, DataAccessException {
         ArrayList<Delegation> delegations = getDelegations();
