@@ -8,6 +8,11 @@ import persistence.CompetitionCSVManager;
 import persistence.CompetitionFileManager;
 import persistence.DelegationFileManager;
 
+import persistence.ApiClient;
+import persistence.AthleteAPIManager;
+import persistence.CompetitionAPIManager;
+import persistence.DelegationAPIManager;
+
 import persistence.dao.AthleteDAO;
 import persistence.dao.CompetitionDAO;
 import persistence.dao.DelegationDAO;
@@ -54,31 +59,54 @@ public class Main {
     public static void main(String[] args) {
         showWelcome();
 
-        System.out.println("Verifying local files...");
+        DelegationDAO delegationDAO;
+        AthleteDAO athleteDAO;
+        CompetitionDAO competitionDAO;
 
-        DelegationDAO delegationDAO = new DelegationFileManager();
+        System.out.println("Checking API status...");
 
         try {
-            delegationDAO.loadDelegations();
+            ApiClient apiClient = new ApiClient("S1-Project-ICE20");
 
-        } catch (DataAccessException e) {
-            System.out.println();
-            System.out.println("Error: The delegations.json file can’t be accessed.");
-            System.out.println("Shutting down...");
-            return;
+            delegationDAO = new DelegationAPIManager(apiClient);
+            athleteDAO = new AthleteAPIManager(apiClient);
+            competitionDAO = new CompetitionAPIManager(apiClient);
 
-        } catch (InvalidDataException e) {
+            validatePersistenceSource(delegationDAO, athleteDAO, competitionDAO);
+
+            System.out.println("API OK");
+
+        } catch (DataAccessException | InvalidDataException e) {
+            System.out.println("Error: The API isn’t available.");
+            System.out.println(e.getMessage());
             System.out.println();
-            System.out.println("Error: The delegations.json file contains invalid data.");
-            System.out.println("Shutting down...");
-            return;
+            System.out.println("Verifying local files...");
+
+            delegationDAO = new DelegationFileManager();
+            athleteDAO = new AthleteFileManager();
+            competitionDAO = new CompetitionFileManager();
+
+            try {
+                validatePersistenceSource(delegationDAO, athleteDAO, competitionDAO);
+
+            } catch (DataAccessException localError) {
+                System.out.println("Error: Local files cannot be accessed.");
+                System.out.println(localError.getMessage());
+                System.out.println("Shutting down...");
+                return;
+
+            } catch (InvalidDataException localError) {
+                System.out.println("Error: Local files contain invalid data.");
+                System.out.println(localError.getMessage());
+                System.out.println("Shutting down...");
+                return;
+            }
+
+            System.out.println("Files OK.");
         }
 
-        System.out.println("Files OK.");
+        System.out.println();
         System.out.println("Starting program...");
-
-        AthleteDAO athleteDAO = new AthleteFileManager();
-        CompetitionDAO competitionDAO = new CompetitionFileManager();
 
         CompetitionCSVManager competitionCSVManager = new CompetitionCSVManager(athleteDAO, competitionDAO);
 
@@ -144,6 +172,26 @@ public class Main {
         );
 
         menu.run();
+    }
+
+    /**
+     * Checks that all selected persistence sources can be read and parsed.
+     *
+     * @param delegationDAO the selected delegation source
+     * @param athleteDAO the selected athlete source
+     * @param competitionDAO the selected competition source
+     * @throws DataAccessException if a source cannot be read
+     * @throws InvalidDataException if the stored data is invalid
+     */
+    private static void validatePersistenceSource(
+            DelegationDAO delegationDAO,
+            AthleteDAO athleteDAO,
+            CompetitionDAO competitionDAO
+    ) throws DataAccessException, InvalidDataException {
+
+        delegationDAO.loadDelegations();
+        athleteDAO.loadAthletes();
+        competitionDAO.loadCompetitions();
     }
 
     /**
