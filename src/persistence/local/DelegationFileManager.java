@@ -1,7 +1,8 @@
-package persistence;
+package persistence.local;
 
 import business.model.Delegation;
 
+import persistence.json.JsonDataMapper;
 import persistence.dao.DelegationDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
@@ -41,7 +42,7 @@ public class DelegationFileManager implements DelegationDAO {
             String json = Files.readString(Path.of(this.fileName));
             return this.jsonDataMapper.parseDelegations(json);
         } catch (IOException e) {
-            throw new DataAccessException("Cannot read delegations.json", e);
+            throw new DataAccessException("The delegations.json file can’t be accessed.", e);
         }
     }
 

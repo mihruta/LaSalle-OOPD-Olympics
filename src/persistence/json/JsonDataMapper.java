@@ -1,4 +1,4 @@
-package persistence;
+package persistence.json;
 
 import business.model.Delegation;
 import business.model.Athlete;

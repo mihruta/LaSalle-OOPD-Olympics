@@ -1,17 +1,19 @@
-import business.AthleteManager;
-import business.CompetitionManager;
-import business.DelegationManager;
-import business.GamesManager;
+import business.GamesController;
 
-import persistence.AthleteFileManager;
-import persistence.CompetitionCSVManager;
-import persistence.CompetitionFileManager;
-import persistence.DelegationFileManager;
+import business.manager.AthleteManager;
+import business.manager.CompetitionManager;
+import business.manager.DelegationManager;
+import business.manager.GamesManager;
 
-import persistence.ApiClient;
-import persistence.AthleteAPIManager;
-import persistence.CompetitionAPIManager;
-import persistence.DelegationAPIManager;
+import persistence.local.AthleteFileManager;
+import persistence.csv.CompetitionCSVReader;
+import persistence.local.CompetitionFileManager;
+import persistence.local.DelegationFileManager;
+
+import persistence.remote.ApiClient;
+import persistence.remote.AthleteAPIManager;
+import persistence.remote.CompetitionAPIManager;
+import persistence.remote.DelegationAPIManager;
 
 import persistence.dao.AthleteDAO;
 import persistence.dao.CompetitionDAO;
@@ -20,13 +22,13 @@ import persistence.dao.DelegationDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 
-import presentation.AthleteMenu;
-import presentation.CompetitionMenu;
-import presentation.ConsoleIO;
-import presentation.DelegationMenu;
-import presentation.MedalTableView;
-import presentation.Menu;
-import presentation.SimulationMenu;
+import presentation.menu.AthleteMenu;
+import presentation.menu.CompetitionMenu;
+import presentation.io.ConsoleIO;
+import presentation.menu.DelegationMenu;
+import presentation.view.MedalTableView;
+import presentation.menu.Menu;
+import presentation.menu.SimulationMenu;
 
 /**
  * LA28 Games Lab - Olympic Games Simulator
@@ -78,7 +80,6 @@ public class Main {
 
         } catch (DataAccessException | InvalidDataException e) {
             System.out.println("Error: The API isn’t available.");
-            System.out.println(e.getMessage());
             System.out.println();
             System.out.println("Verifying local files...");
 
@@ -90,47 +91,49 @@ public class Main {
                 validatePersistenceSource(delegationDAO, athleteDAO, competitionDAO);
 
             } catch (DataAccessException localError) {
-                System.out.println("Error: Local files cannot be accessed.");
-                System.out.println(localError.getMessage());
+                System.out.println();
+                System.out.println("Error: " + localError.getMessage());
                 System.out.println("Shutting down...");
                 return;
 
             } catch (InvalidDataException localError) {
+                System.out.println();
                 System.out.println("Error: Local files contain invalid data.");
                 System.out.println(localError.getMessage());
                 System.out.println("Shutting down...");
                 return;
             }
 
-            System.out.println("Files OK.");
         }
 
         System.out.println();
         System.out.println("Starting program...");
 
-        CompetitionCSVManager competitionCSVManager = new CompetitionCSVManager(athleteDAO, competitionDAO);
+        CompetitionCSVReader competitionCSVReader = new CompetitionCSVReader();
 
-        GamesManager gamesManager = new GamesManager(
-                delegationDAO,
-                athleteDAO,
-                competitionDAO
-        );
-
-        DelegationManager delegationManager = new DelegationManager(
-                delegationDAO,
-                athleteDAO
-        );
+        DelegationManager delegationManager = new DelegationManager(delegationDAO);
 
         AthleteManager athleteManager = new AthleteManager(
                 athleteDAO,
-                delegationDAO,
-                competitionDAO,
-                gamesManager
+                delegationManager
         );
 
         CompetitionManager competitionManager = new CompetitionManager(
                 competitionDAO,
-                competitionCSVManager,
+                competitionCSVReader,
+                athleteManager
+        );
+
+        GamesManager gamesManager = new GamesManager(
+                delegationManager,
+                athleteManager,
+                competitionManager
+        );
+
+        GamesController gamesController = new GamesController(
+                delegationManager,
+                athleteManager,
+                competitionManager,
                 gamesManager
         );
 
@@ -138,28 +141,23 @@ public class Main {
         MedalTableView medalTableView = new MedalTableView();
 
         DelegationMenu delegationMenu = new DelegationMenu(
-                delegationManager,
+                gamesController,
                 consoleIO,
                 medalTableView
         );
 
         AthleteMenu athleteMenu = new AthleteMenu(
-                athleteManager,
-                delegationManager,
+                gamesController,
                 consoleIO
         );
 
         CompetitionMenu competitionMenu = new CompetitionMenu(
-                competitionManager,
-                athleteManager,
-                delegationManager,
+                gamesController,
                 consoleIO
         );
 
         SimulationMenu simulationMenu = new SimulationMenu(
-                gamesManager,
-                competitionManager,
-                delegationManager,
+                gamesController,
                 consoleIO,
                 medalTableView
         );

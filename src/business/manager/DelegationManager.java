@@ -1,10 +1,7 @@
-package business;
+package business.manager;
 
 import business.model.Delegation;
-import business.model.Athlete;
-
 import persistence.dao.DelegationDAO;
-import persistence.dao.AthleteDAO;
 
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
@@ -12,23 +9,19 @@ import persistence.exceptions.InvalidDataException;
 import java.util.ArrayList;
 
 /**
- * Manages delegations and their athletes.
- * Handles searching and sorting delegations.
+ * Handles delegation queries and medal standings.
  */
 public class DelegationManager {
 
     private final DelegationDAO delegationDAO;
-    private final AthleteDAO athleteDAO;
 
     /**
-     * Creates a delegation manager with the required persistence sources.
+     * Creates a manager for delegation queries.
      *
      * @param delegationDAO the persistence source for delegations
-     * @param athleteDAO    the persistence source for athletes
      */
-    public DelegationManager(DelegationDAO delegationDAO, AthleteDAO athleteDAO) {
+    public DelegationManager(DelegationDAO delegationDAO) {
         this.delegationDAO = delegationDAO;
-        this.athleteDAO = athleteDAO;
     }
 
     /**
@@ -43,26 +36,6 @@ public class DelegationManager {
 
         delegations.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
         return delegations;
-    }
-
-    /**
-     * Returns all athletes belonging to a delegation.
-     *
-     * @param code the delegation's code
-     * @return the list of athletes in the delegation
-     * @throws InvalidDataException if the stored data is invalid
-     * @throws DataAccessException if the athlete source cannot be read
-     */
-    public ArrayList<Athlete> getAthletes(String code) throws InvalidDataException, DataAccessException {
-        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
-        ArrayList<Athlete> result = new ArrayList<>();
-
-        for (Athlete athlete : athletes) {
-            if (code.equals(athlete.getDelegationCode())) {
-                result.add(athlete);
-            }
-        }
-        return result;
     }
 
     /**
@@ -94,4 +67,35 @@ public class DelegationManager {
 
         return delegations;
     }
+
+    /**
+     * Checks whether a delegation with the given code exists.
+     *
+     * @param code the delegation code
+     * @return true if the delegation exists
+     * @throws DataAccessException if the source cannot be read
+     * @throws InvalidDataException if the stored data is invalid
+     */
+    public boolean exists(String code) throws DataAccessException, InvalidDataException {
+
+        for (Delegation delegation : delegationDAO.loadDelegations()) {
+            if (delegation.getCode().equals(code)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Saves changes to an existing delegation during business operations.
+     *
+     * @param delegation the delegation with updated data
+     * @throws DataAccessException  if the data cannot be read or saved
+     * @throws InvalidDataException if the data is invalid or the delegation is absent
+     */
+    void updateDelegation(Delegation delegation) throws DataAccessException, InvalidDataException {
+        delegationDAO.updateDelegation(delegation);
+    }
+
 }

@@ -1,4 +1,4 @@
-package persistence;
+package business.manager;
 
 import business.model.Athlete;
 import business.model.Competition;
@@ -6,106 +6,96 @@ import business.model.CompetitionFormat;
 import business.model.CompetitionWeights;
 import business.model.CompetitionImportResult;
 
+import persistence.csv.CompetitionCSVReader;
+import persistence.dao.CompetitionDAO;
+import persistence.exceptions.DataAccessException;
+import persistence.exceptions.InvalidDataException;
+
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 
-import persistence.dao.AthleteDAO;
-import persistence.dao.CompetitionDAO;
-
-import persistence.exceptions.DataAccessException;
-import persistence.exceptions.InvalidDataException;
-
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-
 /**
- * Imports competitions from CSV files and validates their data.
+ * Manages competitions in the Olympic Games.
+ * Handles loading, importing, and deleting competitions.
  */
-public class CompetitionCSVManager {
+public class CompetitionManager {
 
-    private final AthleteDAO athleteDAO;
     private final CompetitionDAO competitionDAO;
+    private final CompetitionCSVReader competitionCSVReader;
+    private final AthleteManager athleteManager;
 
     /**
-     * Creates the CSV manager with the required persistence sources.
+     * Creates a competition manager with the required dependencies.
      *
-     * @param athleteDAO     the persistence source for athletes
-     * @param competitionDAO the persistence source for competitions
+     * @param competitionDAO        the persistence source for competitions
+     * @param competitionCSVReader the reader for competition CSV files
+     * @param athleteManager the manager for registered athletes
      */
-    public CompetitionCSVManager(
-            AthleteDAO athleteDAO,
-            CompetitionDAO competitionDAO
+    public CompetitionManager(
+            CompetitionDAO competitionDAO,
+            CompetitionCSVReader competitionCSVReader,
+            AthleteManager athleteManager
     ) {
-        this.athleteDAO = athleteDAO;
         this.competitionDAO = competitionDAO;
+        this.competitionCSVReader = competitionCSVReader;
+        this.athleteManager = athleteManager;
     }
 
     /**
-     * Imports valid competitions and returns the result for each CSV row.
+     * Finds a competition by its ID.
+     *
+     * @param id the competition's ID
+     * @return the competition, or null if not found
+     * @throws InvalidDataException if the stored data is invalid
+     * @throws DataAccessException  if the competition source cannot be read
+     */
+    public Competition getCompetition(String id) throws InvalidDataException, DataAccessException {
+
+        ArrayList<Competition> competitions = getCompetitions();
+
+        for (Competition competition : competitions) {
+            if (competition.getId().equals(id)) {
+                return competition;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns all competitions stored in the system.
+     *
+     * @return the list of competitions
+     * @throws InvalidDataException if the stored data is invalid
+     * @throws DataAccessException  if the competition source cannot be read
+     */
+    public ArrayList<Competition> getCompetitions() throws InvalidDataException, DataAccessException {
+        return competitionDAO.loadCompetitions();
+    }
+
+    /**
+     * Imports competitions from a CSV file.
      *
      * @param fileName the path to the CSV file
-     * @return the row results in file order
+     * @return the result for each processed CSV row
      * @throws DataAccessException  if the data cannot be read or saved
      * @throws InvalidDataException if the stored data or CSV header is invalid
      */
-    public ArrayList<CompetitionImportResult> importFile(String fileName) throws DataAccessException, InvalidDataException {
+    public ArrayList<CompetitionImportResult> importCompetitions(String fileName) throws InvalidDataException, DataAccessException {
+        ArrayList<Athlete> athletes = athleteManager.getAthletes();
+        ArrayList<Competition> competitions = getCompetitions();
+        ArrayList<CompetitionImportResult> results = competitionCSVReader.readFile(fileName);
 
-        ArrayList<CompetitionImportResult> results = new ArrayList<>();
-        ArrayList<Athlete> athletes = athleteDAO.loadAthletes();
-        ArrayList<Competition> competitions = competitionDAO.loadCompetitions();
-
-        try (BufferedReader reader = Files.newBufferedReader(Path.of(fileName))) {
-            validateHeader(reader.readLine());
-
-            String line;
-            int lineNumber = 1;
-
-            while ((line = reader.readLine()) != null) {
-                lineNumber++;
-
-                if (line.isBlank()) {
-                    continue;
-                }
-
-                CompetitionImportResult result = processRow(line, lineNumber, athletes, competitions);
-                results.add(result);
+        for (CompetitionImportResult result : results) {
+            if (result.hasErrors()) {
+                continue;
             }
 
-        } catch (IOException | InvalidPathException e) {
-            throw new DataAccessException("Cannot read CSV file \"" + fileName + "\".", e);
-        }
-
-        return results;
-    }
-
-    /**
-     * Checks one CSV row and saves a valid competition.
-     *
-     * @param line         the CSV row
-     * @param lineNumber   the line number in the file
-     * @param athletes     the registered athletes
-     * @param competitions the existing and successfully imported competitions
-     * @return the parsed fields and validation errors
-     * @throws DataAccessException if a valid competition cannot be saved
-     */
-    private CompetitionImportResult processRow(
-            String line,
-            int lineNumber,
-            ArrayList<Athlete> athletes,
-            ArrayList<Competition> competitions
-    ) throws DataAccessException {
-
-        String[] fields = new String[0];
-        ArrayList<String> errors = new ArrayList<>();
-
-        try {
-            fields = parseCSVRow(line);
+            String[] fields = result.getFields();
+            ArrayList<String> errors = result.getErrors();
 
             errors.addAll(checkRow(fields));
 
@@ -114,118 +104,71 @@ public class CompetitionCSVManager {
             }
 
             if (errors.isEmpty()) {
-                Competition competition = createCompetition(fields);
+                try {
+                    Competition competition = createCompetition(fields);
 
-                competitionDAO.addCompetition(competition);
-                competitions.add(competition);
+                    competitionDAO.addCompetition(competition);
+                    competitions.add(competition);
+
+                } catch (InvalidDataException | ParseException e) {
+                    errors.add(e.getMessage());
+                }
             }
-
-        } catch (InvalidDataException | ParseException e) {
-            errors.add(e.getMessage());
         }
 
-        return new CompetitionImportResult(lineNumber, fields, errors);
+        return results;
     }
 
     /**
-     * Checks the CSV header and removes the UTF-8 BOM if present.
+     * Deletes a competition after the controller resets simulation results.
      *
-     * @param line the first line of the CSV file
-     * @throws InvalidDataException if the file is empty or the header is invalid
+     * @param id the ID of the competition to delete
+     * @return true if deleted, false if not found
+     * @throws InvalidDataException if the stored data is invalid
+     * @throws DataAccessException  if the data cannot be read or saved
      */
-    private void validateHeader(String line) throws InvalidDataException {
-        if (line == null) {
-            throw new InvalidDataException("The CSV file is empty.");
+    public boolean deleteCompetition(String id) throws InvalidDataException, DataAccessException {
+
+        Competition competition = getCompetition(id);
+
+        if (competition == null) {
+            return false;
         }
 
-        if (line.startsWith("\uFEFF")) {
-            line = line.substring(1);
-        }
+        competitionDAO.deleteCompetition(id);
 
-        String[] expectedFields = {
-                "id",
-                "format",
-                "name",
-                "dateTime",
-                "speedWeight",
-                "enduranceWeight",
-                "strengthWeight",
-                "techniqueWeight",
-                "precisionWeight",
-                "athleteIds"
-        };
-
-        String[] fields = parseCSVRow(line);
-
-        if (fields.length != expectedFields.length) {
-            throw new InvalidDataException("The CSV header must contain exactly 10 columns.");
-        }
-
-        for (int i = 0; i < expectedFields.length; i++) {
-            if (!fields[i].equals(expectedFields[i])) {
-                throw new InvalidDataException(
-                        "Invalid CSV header. Expected \"" + expectedFields[i] + "\" in column " + (i + 1) + "."
-                );
-            }
-        }
+        return true;
     }
-
     /**
-     * Splits one CSV line into fields and handles quoted values.
+     * Removes an athlete from competitions after simulation results are reset.
+     * Deletes competitions with fewer than three remaining participants.
      *
-     * @param line one line from the CSV file
-     * @return the fields without surrounding spaces or quotes
-     * @throws InvalidDataException if the quotes are invalid
+     * @param id the athlete identifier
+     * @throws DataAccessException  if the data cannot be read or saved
+     * @throws InvalidDataException if the stored data is invalid
      */
-    private String[] parseCSVRow(String line) throws InvalidDataException {
-        ArrayList<String> fields = new ArrayList<>();
-        StringBuilder field = new StringBuilder();
-
-        boolean insideQuotes = false;
-        boolean quoteClosed = false;
-
-        for (int i = 0; i < line.length(); i++) {
-            char character = line.charAt(i);
-
-            if (insideQuotes) {
-                if (character == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                        field.append('"');
-                        i++;
-                    } else {
-                        insideQuotes = false;
-                        quoteClosed = true;
-                    }
+    public void removeAthleteFromCompetitions(String id) throws DataAccessException, InvalidDataException {
+        for (Competition competition : getCompetitions()) {
+            if (competition.getAthleteIds().remove(id)) {
+                if (competition.getAthleteIds().size() < 3) {
+                    competitionDAO.deleteCompetition(competition.getId());
                 } else {
-                    field.append(character);
+                    competitionDAO.updateCompetition(competition);
                 }
-            } else if (character == ',') {
-                fields.add(field.toString().trim());
-                field.setLength(0);
-                quoteClosed = false;
-            } else if (character == '"') {
-                if (quoteClosed || !field.toString().isBlank()) {
-                    throw new InvalidDataException("Unexpected quote in a CSV field.");
-                }
-
-                field.setLength(0);
-                insideQuotes = true;
-            } else if (quoteClosed) {
-                if (!Character.isWhitespace(character)) {
-                    throw new InvalidDataException("Unexpected text after a closing quote.");
-                }
-            } else {
-                field.append(character);
             }
         }
+    }
 
-        if (insideQuotes) {
-            throw new InvalidDataException("Unclosed quote in the CSV row.");
-        }
 
-        fields.add(field.toString().trim());
-
-        return fields.toArray(new String[0]);
+    /**
+     * Saves changes to an existing competition during business operations.
+     *
+     * @param competition the competition with updated data
+     * @throws DataAccessException  if the data cannot be read or saved
+     * @throws InvalidDataException if the data is invalid or the competition is absent
+     */
+    void updateCompetition(Competition competition) throws DataAccessException, InvalidDataException {
+        competitionDAO.updateCompetition(competition);
     }
 
     /**
@@ -427,7 +370,7 @@ public class CompetitionCSVManager {
      * @throws ParseException if the value is invalid
      */
     private Date parseDateTime(String value) throws ParseException {
-        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+        SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
 
         formatter.setLenient(false);
 

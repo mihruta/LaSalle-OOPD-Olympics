@@ -1,7 +1,8 @@
-package persistence;
+package persistence.local;
 
 import business.model.Competition;
 
+import persistence.json.JsonDataMapper;
 import persistence.dao.CompetitionDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;

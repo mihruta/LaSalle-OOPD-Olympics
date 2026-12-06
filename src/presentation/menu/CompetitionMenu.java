@@ -1,8 +1,6 @@
-package presentation;
+package presentation.menu;
 
-import business.AthleteManager;
-import business.CompetitionManager;
-import business.DelegationManager;
+import business.GamesController;
 
 import business.model.Athlete;
 import business.model.Competition;
@@ -13,6 +11,7 @@ import business.model.CompetitionImportResult;
 
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
+import presentation.io.ConsoleIO;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -23,23 +22,17 @@ import java.util.Locale;
  */
 public class CompetitionMenu {
 
-    private final CompetitionManager competitionManager;
-    private final AthleteManager athleteManager;
-    private final DelegationManager delegationManager;
+    private final GamesController gamesController;
     private final ConsoleIO consoleIO;
 
     /**
      * Creates the competitions menu.
      *
-     * @param competitionManager the competition business manager
-     * @param athleteManager     the athlete business manager
-     * @param delegationManager  the delegation business manager
+     * @param gamesController the business controller
      * @param consoleIO          the shared console input handler
      */
-    public CompetitionMenu(CompetitionManager competitionManager, AthleteManager athleteManager, DelegationManager delegationManager, ConsoleIO consoleIO) {
-        this.competitionManager = competitionManager;
-        this.athleteManager = athleteManager;
-        this.delegationManager = delegationManager;
+    public CompetitionMenu(GamesController gamesController, ConsoleIO consoleIO) {
+        this.gamesController = gamesController;
         this.consoleIO = consoleIO;
     }
 
@@ -122,7 +115,7 @@ public class CompetitionMenu {
      */
     private Competition selectCompetition() throws DataAccessException, InvalidDataException {
 
-        ArrayList<Competition> competitions = competitionManager.getCompetitions();
+        ArrayList<Competition> competitions = gamesController.getCompetitions();
 
         if (competitions.isEmpty()) {
             System.out.println("No competitions are available.");
@@ -167,11 +160,11 @@ public class CompetitionMenu {
      */
     private void showCompetitionDetails(Competition competition) throws DataAccessException, InvalidDataException {
 
-        ArrayList<Athlete> athletes = athleteManager.searchAthletes("");
+        ArrayList<Athlete> athletes = gamesController.searchAthletes("");
 
-        ArrayList<Delegation> delegations = delegationManager.getDelegations();
+        ArrayList<Delegation> delegations = gamesController.getDelegations();
 
-        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy HH:mm");
+        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT);
 
         System.out.println();
         System.out.println("Competition details");
@@ -307,7 +300,7 @@ public class CompetitionMenu {
             return;
         }
 
-        boolean deleted = competitionManager.deleteCompetition(competition.getId());
+        boolean deleted = gamesController.deleteCompetition(competition.getId());
 
         System.out.println();
 
@@ -346,7 +339,7 @@ public class CompetitionMenu {
         System.out.println("Opening file \"" + fileName + "\"...");
         System.out.println("Validating competitions...");
 
-        ArrayList<CompetitionImportResult> results = competitionManager.importCompetitions(fileName);
+        ArrayList<CompetitionImportResult> results = gamesController.importCompetitions(fileName);
 
         if (results.isEmpty()) {
             System.out.println();

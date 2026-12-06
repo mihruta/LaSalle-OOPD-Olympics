@@ -1,7 +1,6 @@
-package presentation;
+package presentation.menu;
 
-import business.AthleteManager;
-import business.DelegationManager;
+import business.GamesController;
 
 import business.model.Athlete;
 import business.model.AthleteProfile;
@@ -9,6 +8,7 @@ import business.model.Delegation;
 
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
+import presentation.io.ConsoleIO;
 
 import java.text.SimpleDateFormat;
 import java.text.ParseException;
@@ -21,20 +21,17 @@ import java.util.Date;
  */
 public class AthleteMenu {
 
-    private final AthleteManager athleteManager;
-    private final DelegationManager delegationManager;
+    private final GamesController gamesController;
     private final ConsoleIO consoleIO;
 
     /**
      * Creates the athletes menu.
      *
-     * @param athleteManager    the athlete business manager
-     * @param delegationManager the delegation business manager
+     * @param gamesController the business controller
      * @param consoleIO         the shared console input handler
      */
-    public AthleteMenu(AthleteManager athleteManager, DelegationManager delegationManager, ConsoleIO consoleIO) {
-        this.athleteManager = athleteManager;
-        this.delegationManager = delegationManager;
+    public AthleteMenu(GamesController gamesController, ConsoleIO consoleIO) {
+        this.gamesController = gamesController;
         this.consoleIO = consoleIO;
     }
 
@@ -121,7 +118,7 @@ public class AthleteMenu {
         System.out.print("Enter a search term or press ENTER to show all athletes: ");
 
         String query = consoleIO.readLine().trim();
-        ArrayList<Athlete> athletes = athleteManager.searchAthletes(query);
+        ArrayList<Athlete> athletes = gamesController.searchAthletes(query);
 
         String title;
         if (query.isEmpty()) {
@@ -141,7 +138,7 @@ public class AthleteMenu {
             return null;
         }
 
-        ArrayList<Delegation> delegations = delegationManager.getDelegations();
+        ArrayList<Delegation> delegations = gamesController.getDelegations();
         for (int i = 0; i < athletes.size(); i++) {
             Athlete athlete = athletes.get(i);
             Delegation delegation = findDelegation(athlete.getDelegationCode(), delegations);
@@ -198,9 +195,9 @@ public class AthleteMenu {
      * @throws InvalidDataException if the stored data is invalid
      */
     private void showAthleteDetails(Athlete athlete) throws DataAccessException, InvalidDataException {
-        ArrayList<Delegation> delegations = delegationManager.getDelegations();
+        ArrayList<Delegation> delegations = gamesController.getDelegations();
         Delegation delegation = findDelegation(athlete.getDelegationCode(), delegations);
-        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy");
+        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
 
         System.out.println();
         System.out.println("Athlete details");
@@ -251,7 +248,7 @@ public class AthleteMenu {
      * @return the birth date entered by the user
      */
     private Date readBirthDate() {
-        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy");
+        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
         formatter.setLenient(false);
 
         while (true) {
@@ -283,7 +280,7 @@ public class AthleteMenu {
      * @throws InvalidDataException if the stored delegations are invalid
      */
     private Delegation selectDelegation() throws DataAccessException, InvalidDataException {
-        ArrayList<Delegation> delegations = delegationManager.getDelegations();
+        ArrayList<Delegation> delegations = gamesController.getDelegations();
 
         if (delegations.isEmpty()) {
             System.out.println("No delegations are available.");
@@ -367,7 +364,7 @@ public class AthleteMenu {
      * @param delegation the selected delegation
      */
     private void showRegistrationResult(Athlete athlete, Delegation delegation) {
-        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy");
+        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
 
         System.out.println();
         System.out.printf("-| %s | %s |-\n", athlete.getId(), athlete.getName());
@@ -427,7 +424,7 @@ public class AthleteMenu {
             return;
         }
 
-        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy");
+        SimpleDateFormat formatter = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
 
         System.out.println();
         System.out.println("Athlete information");
@@ -442,21 +439,13 @@ public class AthleteMenu {
         System.out.println();
         System.out.println("Registering athlete...");
 
-        athleteManager.createAthlete(name, birthDate, delegation.getCode(), profile);
+        Athlete athlete = gamesController.createAthlete(name, birthDate, delegation.getCode(), profile);
 
         System.out.println();
         System.out.println("Athlete registered successfully.");
 
-        ArrayList<Athlete> athletes = athleteManager.searchAthletes(name);
-        for (Athlete athlete : athletes) {
-            if (athlete.getName().equalsIgnoreCase(name) && athlete.getDelegationCode().equals(delegation.getCode())) {
-                showRegistrationResult(athlete, delegation);
-                consoleIO.waitForEnter();
-                return;
-            }
-        }
-
-        throw new InvalidDataException("The athlete was saved, but its details could not be found.");
+        showRegistrationResult(athlete, delegation);
+        consoleIO.waitForEnter();
     }
 
     /**
@@ -493,7 +482,7 @@ public class AthleteMenu {
             return;
         }
 
-        boolean deleted = athleteManager.deleteAthlete(athlete.getId());
+        boolean deleted = gamesController.deleteAthlete(athlete.getId());
 
         System.out.println();
 
