@@ -32,7 +32,7 @@ The application is designed to provide the following functionality:
 ```text
 LaSalle-OOPD-Olympics/
 ├── data/                       # Local JSON and example CSV
-├── docs/                       # UML, reports and testing notes
+├── docs/                       # UML and reports
 ├── src/
 │   ├── Main.java
 │   ├── business/
@@ -51,7 +51,6 @@ LaSalle-OOPD-Olympics/
 │       ├── menu/
 │       ├── io/
 │       └── view/
-├── tests/
 ├── README.md
 └── pom.xml
 ```
@@ -75,7 +74,7 @@ The project uses Maven for dependency management and includes Javadoc comments t
 | Phase 3 | Design of extended system functionality |
 | Phase 4 | Implementation of the extended functionality |
 
-**Current development stage:** Phase 4 — Implementation and final testing
+**Current development stage:** Phase 4 — Implementation
 
 ## 🔀 Development Workflow
 
@@ -106,7 +105,7 @@ Developed as a university team project by:
 
 The project is currently under development. Features are being implemented and integrated according to the project statement.
 
-The implementation includes the Phase 4 extensions. See `docs/testing/final-review.md` for the latest verification results and remaining submission checks.
+The implementation includes the Phase 4 extensions.
 
 ## Running the application
 
@@ -120,17 +119,6 @@ java -cp "target/classes:$HOME/.m2/repository/com/google/code/gson/gson/2.15.0/g
 ```
 
 The API uses group `S1-Project-ICE20` and requires campus eduroam or the university VPN. If it is unavailable at startup, the application checks the local files. `data/delegations.json` is required. Missing athlete and competition files are treated as empty and created on the first successful addition. The selected source remains fixed during execution.
-
-## Acceptance checks
-
-```bash
-bash tests/run-final-tests.sh
-python3 tests/check-startup.py
-```
-
-The first command needs a JDK and the existing Gson JAR. The second additionally needs Python 3. Set `GSON_JAR` if the dependency is in a different location. Both commands use isolated temporary data. They do not write to the university API or the repository's `data/` directory. These standalone checks are not run by `mvn test`.
-
-To keep console transcripts, set `TEST_OUTPUT_DIR` to an absolute output directory before running the first command.
 
 ## JavaDoc
 
