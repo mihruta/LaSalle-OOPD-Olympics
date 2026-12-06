@@ -1,4 +1,4 @@
-package presentation;
+package presentation.view;
 
 import business.model.Delegation;
 
@@ -20,12 +20,12 @@ public class MedalTableView {
             return;
         }
 
-        String separator = "+-------+------------------------------------------------------+----+------+------+";
+        String separator = "+---------+----------------------------------------------------+----+------+------+";
 
         System.out.println();
         System.out.println(separator);
 
-        System.out.printf("| %-5s | %-52s |%4s|%6s|%6s|%n", "Code", "Delegation", "Gold", "Silver", "Bronze");
+        System.out.printf("| %-7s | %-50s |%4s|%6s|%6s|%n", "Code", "Delegation", "Gold", "Silver", "Bronze");
 
         System.out.println(separator);
 
@@ -33,7 +33,7 @@ public class MedalTableView {
             String name = delegation.getName();
 
             if (name.length() > 50) {
-                name = name.substring(0, 45) + "...";
+                name = name.substring(0, 47) + "...";
             }
 
             System.out.printf(

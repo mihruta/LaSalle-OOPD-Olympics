@@ -1,8 +1,6 @@
-package presentation;
+package presentation.menu;
 
-import business.CompetitionManager;
-import business.DelegationManager;
-import business.GamesManager;
+import business.GamesController;
 
 import business.model.Athlete;
 import business.model.AthleteResult;
@@ -10,9 +8,12 @@ import business.model.Competition;
 import business.model.CompetitionResult;
 import business.model.Delegation;
 import business.model.SimulationReport;
+import business.model.CompetitionFormat;
 
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
+import presentation.io.ConsoleIO;
+import presentation.view.MedalTableView;
 
 import java.util.ArrayList;
 import java.util.Locale;
@@ -22,31 +23,23 @@ import java.util.Locale;
  */
 public class SimulationMenu {
 
-    private final GamesManager gamesManager;
-    private final CompetitionManager competitionManager;
-    private final DelegationManager delegationManager;
+    private final GamesController gamesController;
     private final ConsoleIO consoleIO;
     private final MedalTableView medalTableView;
 
     /**
      * Creates the simulation menu.
      *
-     * @param gamesManager       the simulation business manager
-     * @param competitionManager the competition business manager
-     * @param delegationManager  the delegation business manager
+     * @param gamesController the business controller
      * @param consoleIO          the shared console input handler
      * @param medalTableView     the shared medal table view
      */
     public SimulationMenu(
-            GamesManager gamesManager,
-            CompetitionManager competitionManager,
-            DelegationManager delegationManager,
+            GamesController gamesController,
             ConsoleIO consoleIO,
             MedalTableView medalTableView
     ) {
-        this.gamesManager = gamesManager;
-        this.competitionManager = competitionManager;
-        this.delegationManager = delegationManager;
+        this.gamesController = gamesController;
         this.consoleIO = consoleIO;
         this.medalTableView = medalTableView;
     }
@@ -59,7 +52,7 @@ public class SimulationMenu {
      * @throws InvalidDataException if the stored competitions are invalid
      */
     public boolean isAvailable() throws DataAccessException, InvalidDataException {
-        return gamesManager.isAbleToSimulate();
+        return gamesController.isAbleToSimulate();
     }
 
     /**
@@ -73,29 +66,27 @@ public class SimulationMenu {
                 return;
             }
 
-            ArrayList<Competition> competitions = competitionManager.getCompetitions();
-
             System.out.println();
             System.out.println("Simulate Olympic Games");
             System.out.println("----------------------");
             System.out.println("Starting Olympic Games simulation...\n");
 
-            gamesManager.resetSimulation();
+            gamesController.resetSimulation();
 
-            for (int i = 0; i < competitions.size(); i++) {
-                showCompetitionHeader(competitions.get(i), i + 1, competitions.size());
-
-                SimulationReport report = gamesManager.simulateNextCompetition();
+            int total = gamesController.getCompetitions().size();
+            for (int i = 0; i < total; i++) {
+                SimulationReport report = gamesController.simulateNextCompetition();
 
                 if (report == null) {
                     throw new InvalidDataException("The simulation ended before all competitions were processed.");
                 }
 
+                showCompetitionHeader(report.getCompetition(), i + 1, total);
                 showResults(report);
 
                 System.out.println();
 
-                if (i < competitions.size() - 1) {
+                if (i < total - 1) {
                     System.out.println("<Press ENTER to simulate the next competition>");
                 } else {
                     System.out.println("<Press ENTER to finish the simulation>");
@@ -104,7 +95,7 @@ public class SimulationMenu {
                 consoleIO.readLine();
             }
 
-            ArrayList<Delegation> delegations = delegationManager.getDelegationsByMedals();
+            ArrayList<Delegation> delegations = gamesController.getDelegationsByMedals();
 
             System.out.println();
             System.out.println("Olympic Games simulation completed\n");
@@ -122,9 +113,9 @@ public class SimulationMenu {
     }
 
     /**
-     * Shows the competition information before simulation.
+     * Shows the information of the competition that was simulated.
      *
-     * @param competition the competition to simulate
+     * @param competition the simulated competition
      * @param position    the competition number
      * @param total       the total number of competitions
      */
@@ -144,7 +135,7 @@ public class SimulationMenu {
 
         System.out.println();
         System.out.println("Format: " + competition.getFormat());
-        System.out.println("Simulation format: TIMED");
+        System.out.println("Simulation format: " + competition.getFormat());
         System.out.println();
         System.out.println("Simulating competition...");
     }
@@ -153,12 +144,13 @@ public class SimulationMenu {
      * Shows participant results and medal winners.
      *
      * @param report the report returned by the games manager
-     * @throws DataAccessException  if the delegations cannot be read
+     * @throws DataAccessException if the delegations cannot be read
      * @throws InvalidDataException if a required reference is missing
      */
-    private void showResults(SimulationReport report) throws DataAccessException, InvalidDataException {
+    private void showResults(SimulationReport report)
+            throws DataAccessException, InvalidDataException {
 
-        ArrayList<Delegation> delegations = delegationManager.getDelegations();
+        ArrayList<Delegation> delegations = gamesController.getDelegations();
         ArrayList<AthleteResult> results = report.getAthleteResults();
 
         System.out.println();
@@ -177,11 +169,52 @@ public class SimulationMenu {
             System.out.println();
             System.out.printf("\t%d) %s\n", i + 1, label);
 
-            System.out.printf(Locale.ROOT, "\t   Luck: %.2f%n", result.getLuck());
-            System.out.printf(Locale.ROOT, "\t   Time: %.2f seconds%n", result.getTime());
+            showPerformance(result, report.getCompetition().getFormat());
         }
 
         showMedalResults(report, delegations);
+    }
+
+    /**
+     * Shows the performance details for the competition format.
+     *
+     * @param result the athlete's simulation result
+     * @param format the competition format
+     */
+    private void showPerformance(AthleteResult result, CompetitionFormat format) {
+        double[] randomFactors = result.getRandomFactors();
+        double[] individualResults = result.getIndividualResults();
+
+        switch (format) {
+            case TIMED -> {
+                System.out.printf(Locale.ROOT, "\t   Luck: %.2f%n", randomFactors[0]);
+                System.out.printf(Locale.ROOT, "\t   Time: %.2f seconds%n", result.getResult());
+            }
+
+            case SCORED -> {
+                for (int i = 0; i < individualResults.length; i++) {
+                    System.out.printf(Locale.ROOT, "\t   Judge %d: factor %.2f | Score: %.2f%n",
+                            i + 1,
+                            randomFactors[i],
+                            individualResults[i]
+                    );
+                }
+
+                System.out.printf(Locale.ROOT, "\t   Final average: %.2f%n", result.getResult());
+            }
+
+            case MEASURED -> {
+                for (int i = 0; i < individualResults.length; i++) {
+                    System.out.printf(Locale.ROOT, "\t   Attempt %d: luck %.2f | Result: %.2f%n",
+                            i + 1,
+                            randomFactors[i],
+                            individualResults[i]
+                    );
+                }
+
+                System.out.printf(Locale.ROOT, "\t   Best result: %.2f%n", result.getResult());
+            }
+        }
     }
 
     /**
