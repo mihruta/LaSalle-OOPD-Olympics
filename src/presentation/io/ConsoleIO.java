@@ -1,4 +1,4 @@
-package presentation;
+package presentation.io;
 
 import java.util.Scanner;
 

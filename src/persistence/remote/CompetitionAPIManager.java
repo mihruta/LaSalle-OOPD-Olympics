@@ -1,7 +1,8 @@
-package persistence;
+package persistence.remote;
 
 import business.model.Competition;
 
+import persistence.json.JsonDataMapper;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
 

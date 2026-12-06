@@ -1,7 +1,8 @@
-package presentation;
+package presentation.menu;
 
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
+import presentation.io.ConsoleIO;
 
 /**
  * Handles the main menu and opens the application sections.

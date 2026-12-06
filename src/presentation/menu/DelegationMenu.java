@@ -1,11 +1,13 @@
-package presentation;
+package presentation.menu;
 
-import business.DelegationManager;
+import business.GamesController;
 import business.model.Athlete;
 import business.model.Delegation;
 
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;
+import presentation.io.ConsoleIO;
+import presentation.view.MedalTableView;
 
 import java.util.ArrayList;
 
@@ -14,19 +16,19 @@ import java.util.ArrayList;
  */
 public class DelegationMenu {
 
-    private final DelegationManager delegationManager;
+    private final GamesController gamesController;
     private final ConsoleIO consoleIO;
     private final MedalTableView medalTableView;
 
     /**
-     * Creates the delegations menu.
+     * Creates the delegation menu.
      *
-     * @param delegationManager the delegation business manager
-     * @param consoleIO         the shared console input handler
-     * @param medalTableView    the shared medal table view
+     * @param gamesController the business controller
+     * @param consoleIO       the shared console input handler
+     * @param medalTableView  the medal standings view
      */
-    public DelegationMenu(DelegationManager delegationManager, ConsoleIO consoleIO, MedalTableView medalTableView) {
-        this.delegationManager = delegationManager;
+    public DelegationMenu(GamesController gamesController, ConsoleIO consoleIO, MedalTableView medalTableView) {
+        this.gamesController = gamesController;
         this.consoleIO = consoleIO;
         this.medalTableView = medalTableView;
     }
@@ -57,7 +59,7 @@ public class DelegationMenu {
                         break;
 
                     case 2:
-                        ArrayList<Delegation> delegations = delegationManager.getDelegationsByMedals();
+                        ArrayList<Delegation> delegations = gamesController.getDelegationsByMedals();
                         medalTableView.show(delegations);
                         consoleIO.waitForEnter();
                         break;
@@ -84,7 +86,7 @@ public class DelegationMenu {
      */
     private void showDelegations() throws DataAccessException, InvalidDataException {
 
-        ArrayList<Delegation> delegations = delegationManager.getDelegations();
+        ArrayList<Delegation> delegations = gamesController.getDelegations();
 
         if (delegations.isEmpty()) {
             System.out.println("No delegations are available.");
@@ -133,7 +135,7 @@ public class DelegationMenu {
      */
     private void showDelegationDetails(Delegation delegation) throws DataAccessException, InvalidDataException {
 
-        ArrayList<Athlete> athletes = delegationManager.getAthletes(delegation.getCode());
+        ArrayList<Athlete> athletes = gamesController.getAthletesByDelegation(delegation.getCode());
 
         System.out.println();
         System.out.printf("-| %s | %s |-\n", delegation.getCode(), delegation.getName());

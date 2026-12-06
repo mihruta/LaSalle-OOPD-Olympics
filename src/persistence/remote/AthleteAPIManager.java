@@ -1,7 +1,8 @@
-package persistence;
+package persistence.remote;
 
 import business.model.Athlete;
 
+import persistence.json.JsonDataMapper;
 import persistence.dao.AthleteDAO;
 import persistence.exceptions.DataAccessException;
 import persistence.exceptions.InvalidDataException;

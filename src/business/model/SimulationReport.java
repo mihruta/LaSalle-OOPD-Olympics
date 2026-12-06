@@ -7,27 +7,40 @@ import java.util.ArrayList;
  */
 public class SimulationReport {
 
+    private final Competition competition;
     private final ArrayList<AthleteResult> athleteResults;
     private final CompetitionResult medalists;
 
     /**
      * Creates a competition simulation report.
      *
-     * @param athleteResults the athlete results ordered by time
+     * @param competition the competition that was simulated
+     * @param athleteResults the athlete results in ranking order
      * @param medalists the gold, silver and bronze medal winners
      */
     public SimulationReport(
+            Competition competition,
             ArrayList<AthleteResult> athleteResults,
             CompetitionResult medalists
     ) {
+        this.competition = competition;
         this.athleteResults = athleteResults;
         this.medalists = medalists;
     }
 
     /**
-     * Returns the athlete results ordered by time.
+     * Returns the competition that was simulated.
      *
-     * @return the athlete results ordered by time
+     * @return the simulated competition
+     */
+    public Competition getCompetition() {
+        return competition;
+    }
+
+    /**
+     * Returns the athlete results in ranking order.
+     *
+     * @return the athlete results in ranking order
      */
     public ArrayList<AthleteResult> getAthleteResults() {
         return athleteResults;
